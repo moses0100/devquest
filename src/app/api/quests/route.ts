@@ -49,11 +49,14 @@ export async function POST(request: NextRequest) {
     const db = getDb(), action = parsed.data;
     switch (action.type) {
       case "goal.create": await db.goal.create({ data: { title: action.title, category: action.category } }); break;
+      case "goal.update": await db.goal.update({ where: { id: action.id }, data: { title: action.title, category: action.category } }); break;
       case "goal.delete": await db.goal.delete({ where: { id: action.id } }); break;
       case "task.create": await db.task.create({ data: { title: action.title, goalId: action.goalId } }); break;
+      case "task.update": await db.task.update({ where: { id: action.id }, data: { title: action.title, goalId: action.goalId } }); break;
       case "task.status": await db.task.update({ where: { id: action.id }, data: { status: action.status } }); break;
       case "task.delete": await db.task.delete({ where: { id: action.id } }); break;
       case "entry.create": await db.entry.create({ data: { title: action.title, content: action.content, minutes: action.minutes, date: action.date, goalId: action.goalId } }); break;
+      case "entry.update": await db.entry.update({ where: { id: action.id }, data: { title: action.title, content: action.content, minutes: action.minutes, date: action.date, goalId: action.goalId } }); break;
       case "entry.delete": await db.entry.delete({ where: { id: action.id } }); break;
     }
     return NextResponse.json({ ok: true });

@@ -117,3 +117,36 @@ test("loaded UUIDs normalize before relationship and duplicate checks", () => {
     assert.equal(stateSchema.safeParse(duplicate).success, false, collection);
   }
 });
+
+test("updating goals, tasks, and entries preserves identities and validates relationships", () => {
+  const state = seedState();
+  const [firstGoal, secondGoal] = state.goals;
+  const updatedGoal = applyAction(state, { type: "goal.update", id: firstGoal.id.toUpperCase(), title: "สร้างเว็บ Next.js ขั้นสูง", category: "Fullstack" });
+  assert.deepEqual(updatedGoal.goals[0], { ...firstGoal, title: "สร้างเว็บ Next.js ขั้นสูง", category: "Fullstack" });
+
+  const task = state.tasks[1];
+  const updatedTask = applyAction(updatedGoal, { type: "task.update", id: task.id.toUpperCase(), title: "ปรับปรุง Responsive Dashboard", goalId: secondGoal.id.toUpperCase() });
+  assert.deepEqual(updatedTask.tasks[1], { ...task, title: "ปรับปรุง Responsive Dashboard", goalId: secondGoal.id });
+
+  const entry = state.entries[0];
+  const updatedEntry = applyAction(updatedTask, { type: "entry.update", id: entry.id.toUpperCase(), title: "ทบทวน State", content: "เข้าใจการจัดการ state แล้ว", minutes: 45, date: "2026-10-04", goalId: null });
+  assert.deepEqual(updatedEntry.entries[0], { ...entry, title: "ทบทวน State", content: "เข้าใจการจัดการ state แล้ว", minutes: 45, date: "2026-10-04", goalId: null });
+
+  assert.throws(() => applyAction(state, { type: "task.update", id: task.id, title: "ย้ายเป้าหมาย", goalId: "d0000000-0000-4000-8000-000000000001" }), /ไม่พบเป้าหมาย/);
+  assert.throws(() => applyAction(state, { type: "entry.update", id: entry.id, title: "แก้บันทึก", content: "เนื้อหา", minutes: 15, date: "2026-10-04", goalId: "d0000000-0000-4000-8000-000000000001" }), /ไม่พบเป้าหมาย/);
+});
+
+test("stale edits reject without modifying the current snapshot", () => {
+  const state = seedState();
+  const before = structuredClone(state);
+  const missingId = "d0000000-0000-4000-8000-000000000001";
+  const edits: Action[] = [
+    { type: "goal.update", id: missingId, title: "เป้าหมายใหม่", category: "Frontend" },
+    { type: "task.update", id: missingId, title: "งานใหม่", goalId: state.goals[0].id },
+    { type: "entry.update", id: missingId, title: "บันทึกใหม่", content: "รายละเอียด", minutes: 20, date: "2026-10-03", goalId: null },
+  ];
+  for (const action of edits) {
+    assert.throws(() => applyAction(state, action), /ไม่พบรายการ/);
+    assert.deepEqual(state, before);
+  }
+});

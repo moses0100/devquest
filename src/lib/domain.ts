@@ -10,13 +10,19 @@ const title = (max: number) => z.string().trim().min(1, "กรุณากร�
 // PostgreSQL UUIDs are case-insensitive; use the same identity in demo snapshots.
 const id = z.uuid().toLowerCase();
 export const dateSchema = z.iso.date();
+const goalFields = { title: title(120), category: title(40) };
+const taskFields = { title: title(160), goalId: id };
+const entryFields = { title: title(120), content: title(4000), minutes: z.number().int().min(1).max(1440), date: dateSchema, goalId: id.nullable() };
 export const actionSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("goal.create"), title: title(120), category: title(40) }),
+  z.object({ type: z.literal("goal.create"), ...goalFields }),
+  z.object({ type: z.literal("goal.update"), id, ...goalFields }),
   z.object({ type: z.literal("goal.delete"), id }),
-  z.object({ type: z.literal("task.create"), title: title(160), goalId: id }),
+  z.object({ type: z.literal("task.create"), ...taskFields }),
+  z.object({ type: z.literal("task.update"), id, ...taskFields }),
   z.object({ type: z.literal("task.status"), id, status: z.enum(statuses) }),
   z.object({ type: z.literal("task.delete"), id }),
-  z.object({ type: z.literal("entry.create"), title: title(120), content: title(4000), minutes: z.number().int().min(1).max(1440), date: dateSchema, goalId: id.nullable() }),
+  z.object({ type: z.literal("entry.create"), ...entryFields }),
+  z.object({ type: z.literal("entry.update"), id, ...entryFields }),
   z.object({ type: z.literal("entry.delete"), id }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
@@ -47,24 +53,24 @@ export function applyAction(state: QuestState, raw: Action, newId = crypto.rando
   const action = actionSchema.parse(raw);
   // Another tab may have deleted the target since this view was rendered.
   // Reject stale actions before changing state instead of reporting a successful no-op.
-  if (action.type === "goal.delete" && !state.goals.some(goal => goal.id === action.id)
-    || (action.type === "task.status" || action.type === "task.delete") && !state.tasks.some(task => task.id === action.id)
-    || action.type === "entry.delete" && !state.entries.some(entry => entry.id === action.id)) {
+  if ((action.type === "goal.update" || action.type === "goal.delete") && !state.goals.some(goal => goal.id === action.id)
+    || (action.type === "task.update" || action.type === "task.status" || action.type === "task.delete") && !state.tasks.some(task => task.id === action.id)
+    || (action.type === "entry.update" || action.type === "entry.delete") && !state.entries.some(entry => entry.id === action.id)) {
     throw new Error("ไม่พบรายการ กรุณาโหลดข้อมูลใหม่");
+  }
+  if ("goalId" in action && action.goalId && !state.goals.some(goal => goal.id === action.goalId)) {
+    throw new Error("ไม่พบเป้าหมาย กรุณาโหลดข้อมูลใหม่");
   }
   switch (action.type) {
     case "goal.create": return { ...state, goals: [{ id: newId, title: action.title, category: action.category, createdAt: now }, ...state.goals] };
+    case "goal.update": return { ...state, goals: state.goals.map(g => g.id === action.id ? { ...g, title: action.title, category: action.category } : g) };
     case "goal.delete": return { goals: state.goals.filter(g => g.id !== action.id), tasks: state.tasks.filter(t => t.goalId !== action.id), entries: state.entries.map(e => e.goalId === action.id ? { ...e, goalId: null } : e) };
-    case "task.create": {
-      if (!state.goals.some(g => g.id === action.goalId)) throw new Error("ไม่พบเป้าหมาย กรุณาโหลดข้อมูลใหม่");
-      return { ...state, tasks: [{ id: newId, title: action.title, status: "todo", goalId: action.goalId, createdAt: now }, ...state.tasks] };
-    }
+    case "task.create": return { ...state, tasks: [{ id: newId, title: action.title, status: "todo", goalId: action.goalId, createdAt: now }, ...state.tasks] };
+    case "task.update": return { ...state, tasks: state.tasks.map(t => t.id === action.id ? { ...t, title: action.title, goalId: action.goalId } : t) };
     case "task.status": return { ...state, tasks: state.tasks.map(t => t.id === action.id ? { ...t, status: action.status } : t) };
     case "task.delete": return { ...state, tasks: state.tasks.filter(t => t.id !== action.id) };
-    case "entry.create": {
-      if (action.goalId && !state.goals.some(g => g.id === action.goalId)) throw new Error("ไม่พบเป้าหมาย กรุณาโหลดข้อมูลใหม่");
-      return { ...state, entries: [{ id: newId, title: action.title, content: action.content, minutes: action.minutes, date: action.date, goalId: action.goalId, createdAt: now }, ...state.entries] };
-    }
+    case "entry.create": return { ...state, entries: [{ id: newId, title: action.title, content: action.content, minutes: action.minutes, date: action.date, goalId: action.goalId, createdAt: now }, ...state.entries] };
+    case "entry.update": return { ...state, entries: state.entries.map(e => e.id === action.id ? { ...e, title: action.title, content: action.content, minutes: action.minutes, date: action.date, goalId: action.goalId } : e) };
     case "entry.delete": return { ...state, entries: state.entries.filter(e => e.id !== action.id) };
   }
 }
