@@ -13,19 +13,6 @@ export const dateSchema = z.iso.date();
 const goalFields = { title: title(120), category: title(40) };
 const taskFields = { title: title(160), goalId: id };
 const entryFields = { title: title(120), content: title(4000), minutes: z.number().int().min(1).max(1440), date: dateSchema, goalId: id.nullable() };
-export const actionSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("goal.create"), ...goalFields }),
-  z.object({ type: z.literal("goal.update"), id, ...goalFields }),
-  z.object({ type: z.literal("goal.delete"), id }),
-  z.object({ type: z.literal("task.create"), ...taskFields }),
-  z.object({ type: z.literal("task.update"), id, ...taskFields }),
-  z.object({ type: z.literal("task.status"), id, status: z.enum(statuses) }),
-  z.object({ type: z.literal("task.delete"), id }),
-  z.object({ type: z.literal("entry.create"), ...entryFields }),
-  z.object({ type: z.literal("entry.update"), id, ...entryFields }),
-  z.object({ type: z.literal("entry.delete"), id }),
-]);
-export type Action = z.infer<typeof actionSchema>;
 export const stateSchema = z.object({
   goals: z.array(z.object({ id, title: title(120), category: title(40), createdAt: z.iso.datetime() })),
   tasks: z.array(z.object({ id, title: title(160), status: z.enum(statuses), goalId: id, createdAt: z.iso.datetime() })),
@@ -46,6 +33,20 @@ export const stateSchema = z.object({
     });
   }
 });
+export const actionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("goal.create"), ...goalFields }),
+  z.object({ type: z.literal("goal.update"), id, ...goalFields }),
+  z.object({ type: z.literal("goal.delete"), id }),
+  z.object({ type: z.literal("task.create"), ...taskFields }),
+  z.object({ type: z.literal("task.update"), id, ...taskFields }),
+  z.object({ type: z.literal("task.status"), id, status: z.enum(statuses) }),
+  z.object({ type: z.literal("task.delete"), id }),
+  z.object({ type: z.literal("entry.create"), ...entryFields }),
+  z.object({ type: z.literal("entry.update"), id, ...entryFields }),
+  z.object({ type: z.literal("entry.delete"), id }),
+  z.object({ type: z.literal("state.import"), state: stateSchema }),
+]);
+export type Action = z.infer<typeof actionSchema>;
 export function localDate(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
@@ -72,6 +73,7 @@ export function applyAction(state: QuestState, raw: Action, newId = crypto.rando
     case "entry.create": return { ...state, entries: [{ id: newId, title: action.title, content: action.content, minutes: action.minutes, date: action.date, goalId: action.goalId, createdAt: now }, ...state.entries] };
     case "entry.update": return { ...state, entries: state.entries.map(e => e.id === action.id ? { ...e, title: action.title, content: action.content, minutes: action.minutes, date: action.date, goalId: action.goalId } : e) };
     case "entry.delete": return { ...state, entries: state.entries.filter(e => e.id !== action.id) };
+    case "state.import": return action.state;
   }
 }
 export function streak(entries: Entry[], today = new Date()): number {

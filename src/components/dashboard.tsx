@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDownToLine, ArrowRight, BookOpen, Check, ChevronLeft, ChevronRight, CircleCheck, Code2, Flame, LayoutDashboard, ListTodo, LoaderCircle, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Target, Trash2, X, Zap } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, BookOpen, Check, ChevronLeft, ChevronRight, CircleCheck, Code2, Flame, LayoutDashboard, ListTodo, LoaderCircle, MoreHorizontal, Pencil, Plus, Search, Settings2, Sparkles, Target, Trash2, X, Zap } from "lucide-react";
 import { Action, Entry, Goal, QuestState, Status, Task, actionSchema, applyAction, localDate, seedState, stateSchema, streak } from "@/lib/domain";
-import { parseSavedState } from "@/lib/storage";
+import { MAX_BACKUP_BYTES, parseBackupJson, parseSavedState } from "@/lib/storage";
 import { downloadJson } from "@/lib/download";
 
 type View = "dashboard" | "goals" | "tasks" | "journal";
@@ -31,6 +31,7 @@ export default function Dashboard() {
   const [notice, setNotice] = useState("");
   const [accessKey, setAccessKey] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
+  const importInput = useRef<HTMLInputElement>(null);
 
   const fetchState = useCallback(async (key?: string) => {
     const token = key ?? sessionStorage.getItem("devquest.access") ?? "";
@@ -137,6 +138,27 @@ export default function Dashboard() {
       setBusy(false);
     }
   }
+  async function importData(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || busy || !ready) return;
+    if (file.size > MAX_BACKUP_BYTES) {
+      setError("ไฟล์สำรองมีขนาดใหญ่เกิน 1 MB");
+      return;
+    }
+    setError("");
+    try {
+      const imported = parseBackupJson(await file.text());
+      if (!confirm(`นำเข้าข้อมูลสำรองจาก “${file.name}” (${imported.goals.length} เป้าหมาย, ${imported.tasks.length} งาน, ${imported.entries.length} บันทึก) และแทนที่ข้อมูลปัจจุบันทั้งหมดหรือไม่?`)) return;
+      if (await mutate({ type: "state.import", state: imported })) {
+        setGoalFilter("");
+        setNotice("นำเข้าข้อมูลสำรองแล้ว");
+        closeModal();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "นำเข้าข้อมูลสำรองไม่สำเร็จ");
+    }
+  }
   async function connect() {
     setBusy(true); setError("");
     try { const loaded = await fetchState(accessKey); sessionStorage.setItem("devquest.access", accessKey); setState(loaded); setReady(true); setModal(null); setNotice("เชื่อมต่อฐานข้อมูลแล้ว"); }
@@ -211,7 +233,7 @@ export default function Dashboard() {
     {notice && <div className="toast" role="status"><Check size={17} />{notice}</div>}
     <dialog ref={dialog} onCancel={closeModal} onClose={closeModal} className="form-dialog"><div className="dialog-heading"><div><p className="eyebrow">YOUR NEXT STEP</p><h2>{dialogTitle}</h2></div><button className="icon-button" aria-label="ปิดหน้าต่าง" onClick={closeModal} disabled={busy}><X size={20} /></button></div>
       {error && <div className="error-banner" role="alert">{error}</div>}
-      {modal === "settings" ? <div className="settings-body"><div className="settings-note"><strong>{databaseMode ? "PostgreSQL · พื้นที่ส่วนตัว" : "โหมดทดลองในเบราว์เซอร์"}</strong><p>{databaseMode ? "ข้อมูลอยู่บนเซิร์ฟเวอร์ นี่คือระบบสำหรับเจ้าของคนเดียว กรอก Access key ที่ตรงกับ DEVQUEST_ACCESS_KEY ของเซิร์ฟเวอร์" : "ข้อมูลเก็บใน localStorage ของเบราว์เซอร์นี้ ไม่ซิงก์ข้ามเครื่อง และอาจหายเมื่อคุณล้างข้อมูลเว็บไซต์ ส่งออกข้อมูลเพื่อเก็บสำรองได้"}</p></div>{databaseMode && <form onSubmit={e => { e.preventDefault(); void connect(); }}><label>Access key<input type="password" autoComplete="off" value={accessKey} onChange={e => setAccessKey(e.target.value)} /></label><button className="primary-button" disabled={busy}>{busy ? <LoaderCircle className="spin" size={16} /> : <Check size={16} />}เชื่อมต่อ / โหลดใหม่</button></form>}<button className="secondary-button" disabled={!ready || busy} onClick={exportData}><ArrowDownToLine size={17} />ส่งออกข้อมูล JSON</button><p className="settings-footnote">วิธีเปิดโหมดฐานข้อมูลและรัน migration อยู่ใน README ของโปรเจกต์</p></div> : <form key={editing ? `${editing.kind}-${editing.item.id}` : modal} onSubmit={submit} className="quest-form"><label>{modal === "goal" ? "ชื่อเป้าหมาย" : modal === "task" ? "ชื่องาน" : "หัวข้อบันทึก"}<input name="title" required maxLength={modal === "task" ? 160 : 120} defaultValue={editing?.item.title ?? ""} placeholder={modal === "goal" ? "เช่น สร้าง REST API แรกของฉัน" : modal === "task" ? "เช่น สร้าง endpoint สำหรับเพิ่มเป้าหมาย" : "เช่น เข้าใจ useState มากขึ้นแล้ว"} autoFocus /></label>{modal === "goal" && <label>หมวดหมู่<select name="category" defaultValue={editingGoal?.category ?? "Frontend"}>{categoryOptions.map(c => <option key={c}>{c}</option>)}</select></label>}{(modal === "task" || modal === "entry") && <label>เป้าหมายที่เกี่ยวข้อง<select name="goalId" required={modal === "task"} defaultValue={editingTask?.goalId ?? (editingEntry ? (editingEntry.goalId ?? "") : (goalFilter || (modal === "task" ? state.goals[0]?.id ?? "" : "")))}>{modal === "entry" && <option value="">ไม่ผูกกับเป้าหมาย</option>}{state.goals.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}</select></label>}{modal === "task" && !state.goals.length && <p className="form-hint">เพิ่มเป้าหมายก่อน แล้วค่อยสร้างงานย่อยครับ <button type="button" className="text-button" onClick={() => openModal("goal")}>เพิ่มเป้าหมาย</button></p>}{modal === "entry" && <><div className="form-row"><label>วันที่เรียน<input type="date" name="date" required defaultValue={editingEntry?.date ?? localDate()} /></label><label>เวลาที่เรียน (นาที)<input type="number" name="minutes" min={1} max={1440} required defaultValue={editingEntry?.minutes ?? 30} /></label></div><label>สิ่งที่เรียนรู้<textarea name="content" required maxLength={4000} rows={5} defaultValue={editingEntry?.content ?? ""} placeholder="วันนี้เข้าใจอะไร? เจอปัญหาอะไร? ครั้งหน้าอยากลองอะไรต่อ?" /></label></>}<div className="dialog-actions"><button type="button" className="secondary-button" disabled={busy} onClick={closeModal}><ChevronLeft size={15} />ยกเลิก</button><button className="primary-button" disabled={busy || !ready || (modal === "task" && !state.goals.length)}>{busy ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />}บันทึก</button></div></form>}
+      {modal === "settings" ? <div className="settings-body"><div className="settings-note"><strong>{databaseMode ? "PostgreSQL · พื้นที่ส่วนตัว" : "โหมดทดลองในเบราว์เซอร์"}</strong><p>{databaseMode ? "ข้อมูลอยู่บนเซิร์ฟเวอร์ นี่คือระบบสำหรับเจ้าของคนเดียว กรอก Access key ที่ตรงกับ DEVQUEST_ACCESS_KEY ของเซิร์ฟเวอร์" : "ข้อมูลเก็บใน localStorage ของเบราว์เซอร์นี้ ไม่ซิงก์ข้ามเครื่อง และอาจหายเมื่อคุณล้างข้อมูลเว็บไซต์ ส่งออกข้อมูลเพื่อเก็บสำรองได้"}</p></div>{databaseMode && <form onSubmit={e => { e.preventDefault(); void connect(); }}><label>Access key<input type="password" autoComplete="off" value={accessKey} onChange={e => setAccessKey(e.target.value)} /></label><button className="primary-button" disabled={busy}>{busy ? <LoaderCircle className="spin" size={16} /> : <Check size={16} />}เชื่อมต่อ / โหลดใหม่</button></form>}<div className="settings-actions"><button type="button" className="secondary-button" disabled={!ready || busy} onClick={exportData}><ArrowDownToLine size={17} />ส่งออกข้อมูล JSON</button><button type="button" className="secondary-button" disabled={!ready || busy} onClick={() => importInput.current?.click()}><ArrowUpFromLine size={17} />นำเข้าข้อมูล JSON</button><input ref={importInput} type="file" accept="application/json,.json" className="sr-only" aria-label="เลือกไฟล์ข้อมูลสำรอง JSON" onChange={importData} /></div><p className="settings-footnote">วิธีเปิดโหมดฐานข้อมูลและรัน migration อยู่ใน README ของโปรเจกต์</p></div> : <form key={editing ? `${editing.kind}-${editing.item.id}` : modal} onSubmit={submit} className="quest-form"><label>{modal === "goal" ? "ชื่อเป้าหมาย" : modal === "task" ? "ชื่องาน" : "หัวข้อบันทึก"}<input name="title" required maxLength={modal === "task" ? 160 : 120} defaultValue={editing?.item.title ?? ""} placeholder={modal === "goal" ? "เช่น สร้าง REST API แรกของฉัน" : modal === "task" ? "เช่น สร้าง endpoint สำหรับเพิ่มเป้าหมาย" : "เช่น เข้าใจ useState มากขึ้นแล้ว"} autoFocus /></label>{modal === "goal" && <label>หมวดหมู่<select name="category" defaultValue={editingGoal?.category ?? "Frontend"}>{categoryOptions.map(c => <option key={c}>{c}</option>)}</select></label>}{(modal === "task" || modal === "entry") && <label>เป้าหมายที่เกี่ยวข้อง<select name="goalId" required={modal === "task"} defaultValue={editingTask?.goalId ?? (editingEntry ? (editingEntry.goalId ?? "") : (goalFilter || (modal === "task" ? state.goals[0]?.id ?? "" : "")))}>{modal === "entry" && <option value="">ไม่ผูกกับเป้าหมาย</option>}{state.goals.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}</select></label>}{modal === "task" && !state.goals.length && <p className="form-hint">เพิ่มเป้าหมายก่อน แล้วค่อยสร้างงานย่อยครับ <button type="button" className="text-button" onClick={() => openModal("goal")}>เพิ่มเป้าหมาย</button></p>}{modal === "entry" && <><div className="form-row"><label>วันที่เรียน<input type="date" name="date" required defaultValue={editingEntry?.date ?? localDate()} /></label><label>เวลาที่เรียน (นาที)<input type="number" name="minutes" min={1} max={1440} required defaultValue={editingEntry?.minutes ?? 30} /></label></div><label>สิ่งที่เรียนรู้<textarea name="content" required maxLength={4000} rows={5} defaultValue={editingEntry?.content ?? ""} placeholder="วันนี้เข้าใจอะไร? เจอปัญหาอะไร? ครั้งหน้าอยากลองอะไรต่อ?" /></label></>}<div className="dialog-actions"><button type="button" className="secondary-button" disabled={busy} onClick={closeModal}><ChevronLeft size={15} />ยกเลิก</button><button className="primary-button" disabled={busy || !ready || (modal === "task" && !state.goals.length)}>{busy ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />}บันทึก</button></div></form>}
     </dialog>
   </div>;
 }

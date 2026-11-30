@@ -58,6 +58,16 @@ export async function POST(request: NextRequest) {
       case "entry.create": await db.entry.create({ data: { title: action.title, content: action.content, minutes: action.minutes, date: action.date, goalId: action.goalId } }); break;
       case "entry.update": await db.entry.update({ where: { id: action.id }, data: { title: action.title, content: action.content, minutes: action.minutes, date: action.date, goalId: action.goalId } }); break;
       case "entry.delete": await db.entry.delete({ where: { id: action.id } }); break;
+      case "state.import":
+        await db.$transaction(async tx => {
+          await tx.entry.deleteMany();
+          await tx.task.deleteMany();
+          await tx.goal.deleteMany();
+          if (action.state.goals.length) await tx.goal.createMany({ data: action.state.goals.map(g => ({ id: g.id, title: g.title, category: g.category, createdAt: new Date(g.createdAt) })) });
+          if (action.state.tasks.length) await tx.task.createMany({ data: action.state.tasks.map(t => ({ id: t.id, title: t.title, status: t.status, goalId: t.goalId, createdAt: new Date(t.createdAt) })) });
+          if (action.state.entries.length) await tx.entry.createMany({ data: action.state.entries.map(e => ({ id: e.id, title: e.title, content: e.content, minutes: e.minutes, date: e.date, goalId: e.goalId, createdAt: new Date(e.createdAt) })) });
+        });
+        break;
     }
     return NextResponse.json({ ok: true });
   } catch (error) {

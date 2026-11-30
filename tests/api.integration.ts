@@ -28,6 +28,10 @@ async function main() {
     await send({ type: "goal.create", title, category: "Backend" }, 403, { Origin: "https://invalid.example" });
     await send({ type: "goal.create", title: " ", category: "Backend" }, 400);
     await send({ type: "task.create", title: "Orphan", goalId: randomUUID() }, 409);
+    await send({
+      type: "state.import",
+      state: { goals: [], tasks: [{ id: randomUUID(), title: "Orphan", status: "todo", goalId: randomUUID(), createdAt: new Date().toISOString() }], entries: [] },
+    }, 400);
     await send({ type: "goal.create", title, category: "Backend" });
     goalId = (await read()).goals.find(g => g.title === title)!.id;
     assert.ok(goalId);

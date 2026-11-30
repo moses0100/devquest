@@ -150,3 +150,32 @@ test("stale edits reject without modifying the current snapshot", () => {
     assert.deepEqual(state, before);
   }
 });
+
+test("state.import replaces workspace state and rejects invalid snapshots", () => {
+  const current = seedState();
+  const before = structuredClone(current);
+  const imported = seedState();
+  imported.goals = [imported.goals[0]];
+  imported.goals[0].id = imported.goals[0].id.toUpperCase();
+  imported.tasks = [imported.tasks[0]];
+  imported.tasks[0].id = imported.tasks[0].id.toUpperCase();
+  imported.tasks[0].goalId = imported.goals[0].id;
+  imported.entries = [];
+
+  const next = applyAction(current, { type: "state.import", state: imported });
+  assert.equal(next.goals.length, 1);
+  assert.equal(next.goals[0].id, before.goals[0].id);
+  assert.equal(next.tasks[0].id, before.tasks[0].id);
+  assert.equal(next.tasks[0].goalId, before.goals[0].id);
+  assert.equal(next.entries.length, 0);
+  assert.deepEqual(current, before);
+
+  assert.throws(() => applyAction(current, {
+    type: "state.import",
+    state: {
+      goals: [],
+      tasks: [{ id: "b0000000-0000-4000-8000-000000000001", title: "Orphan", status: "todo", goalId: "a0000000-0000-4000-8000-000000000001", createdAt: new Date().toISOString() }],
+      entries: [],
+    },
+  }));
+});
