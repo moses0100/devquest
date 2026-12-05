@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Action, actionSchema, applyAction, localDate, seedState, stateSchema, streak } from "../src/lib/domain";
+import { Action, UNLINKED_GOAL_FILTER, actionSchema, applyAction, filterEntries, filterTasks, localDate, seedState, stateSchema, streak } from "../src/lib/domain";
 
 test("saved snapshots reject duplicate identities in each collection", () => {
   for (const collection of ["goals", "tasks", "entries"] as const) {
@@ -178,4 +178,54 @@ test("state.import replaces workspace state and rejects invalid snapshots", () =
       entries: [],
     },
   }));
+});
+
+test("filterTasks and filterEntries filter by goal, unlinked entries, and search text", () => {
+  const state = seedState();
+  state.entries[0].date = "2026-10-01";
+  state.entries[0].createdAt = "2026-10-01T09:00:00.000Z";
+  const [firstGoal, secondGoal] = state.goals;
+  const withMore = applyAction(state, {
+    type: "entry.create",
+    title: "Git Branching Notes",
+    content: "ฝึกแยก branch และ merge",
+    minutes: 45,
+    date: "2026-10-05",
+    goalId: secondGoal.id,
+  }, "c0000000-0000-4000-8000-000000000002", "2026-10-05T09:00:00.000Z");
+  const full = applyAction(withMore, {
+    type: "entry.create",
+    title: "General Reflection",
+    content: "วางแผนอ่านเอกสารเพิ่ม",
+    minutes: 20,
+    date: "2026-10-05",
+    goalId: null,
+  }, "c0000000-0000-4000-8000-000000000003", "2026-10-05T10:00:00.000Z");
+
+  assert.equal(filterTasks(full.tasks, full.goals, "", secondGoal.id).length, 1);
+  assert.equal(filterTasks(full.tasks, full.goals, "git & github").length, 1);
+  assert.equal(filterTasks(full.tasks, full.goals, "COMPONENT").length, 1);
+
+  const ordered = filterEntries(full.entries, full.goals);
+  assert.deepEqual(ordered.map(entry => entry.id), [
+    "c0000000-0000-4000-8000-000000000003",
+    "c0000000-0000-4000-8000-000000000002",
+    "c0000000-0000-4000-8000-000000000001",
+  ]);
+  assert.deepEqual(
+    filterEntries(full.entries, full.goals, "", firstGoal.id).map(entry => entry.id),
+    ["c0000000-0000-4000-8000-000000000001"],
+  );
+  assert.deepEqual(
+    filterEntries(full.entries, full.goals, "", UNLINKED_GOAL_FILTER).map(entry => entry.id),
+    ["c0000000-0000-4000-8000-000000000003"],
+  );
+  assert.deepEqual(
+    filterEntries(full.entries, full.goals, "ฝึก git").map(entry => entry.id),
+    ["c0000000-0000-4000-8000-000000000002"],
+  );
+  assert.deepEqual(
+    filterEntries(full.entries, full.goals, "BRANCHING", secondGoal.id).map(entry => entry.id),
+    ["c0000000-0000-4000-8000-000000000002"],
+  );
 });

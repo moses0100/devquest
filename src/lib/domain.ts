@@ -47,8 +47,32 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state.import"), state: stateSchema }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
+export const UNLINKED_GOAL_FILTER = "unlinked";
 export function localDate(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+function includesQuery(query: string, parts: Array<string | undefined>): boolean {
+  const search = query.trim().toLocaleLowerCase();
+  if (!search) return true;
+  return parts.some(part => part?.toLocaleLowerCase().includes(search));
+}
+export function filterTasks(tasks: Task[], goals: Goal[], query = "", goalId = ""): Task[] {
+  const goalTitles = new Map(goals.map(goal => [goal.id, goal.title]));
+  return tasks.filter(task => (!goalId || task.goalId === goalId) && includesQuery(query, [task.title, goalTitles.get(task.goalId)]));
+}
+export function filterEntries(entries: Entry[], goals: Goal[], query = "", goalId = ""): Entry[] {
+  const goalTitles = new Map(goals.map(goal => [goal.id, goal.title]));
+  return entries
+    .filter(entry => {
+      if (goalId === UNLINKED_GOAL_FILTER) {
+        if (entry.goalId !== null) return false;
+      } else if (goalId && entry.goalId !== goalId) {
+        return false;
+      }
+      const linkedGoal = entry.goalId ? goalTitles.get(entry.goalId) : undefined;
+      return includesQuery(query, [entry.title, entry.content, linkedGoal]);
+    })
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
 }
 export function applyAction(state: QuestState, raw: Action, newId = crypto.randomUUID(), now = new Date().toISOString()): QuestState {
   const action = actionSchema.parse(raw);
