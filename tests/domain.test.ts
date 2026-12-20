@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Action, UNLINKED_GOAL_FILTER, actionSchema, applyAction, filterEntries, filterTasks, localDate, seedState, stateSchema, streak } from "../src/lib/domain";
+import { Action, UNLINKED_GOAL_FILTER, actionSchema, applyAction, filterEntries, filterGoals, filterTasks, localDate, seedState, stateSchema, streak, summarizeGoal } from "../src/lib/domain";
 
 test("saved snapshots reject duplicate identities in each collection", () => {
   for (const collection of ["goals", "tasks", "entries"] as const) {
@@ -228,4 +228,59 @@ test("filterTasks and filterEntries filter by goal, unlinked entries, and search
     filterEntries(full.entries, full.goals, "BRANCHING", secondGoal.id).map(entry => entry.id),
     ["c0000000-0000-4000-8000-000000000002"],
   );
+});
+
+test("filterGoals filters by category and search query across title and category", () => {
+  const state = seedState();
+  const [firstGoal, secondGoal] = state.goals;
+
+  assert.deepEqual(filterGoals(state.goals).map(goal => goal.id), [firstGoal.id, secondGoal.id]);
+  assert.deepEqual(filterGoals(state.goals, "", "DevOps").map(goal => goal.id), [secondGoal.id]);
+  assert.deepEqual(filterGoals(state.goals, "next.js").map(goal => goal.id), [firstGoal.id]);
+  assert.deepEqual(filterGoals(state.goals, "  FRONTEND  ").map(goal => goal.id), [firstGoal.id]);
+  assert.deepEqual(filterGoals(state.goals, "git", "Frontend"), []);
+  assert.deepEqual(filterGoals(state.goals, "git", "DevOps").map(goal => goal.id), [secondGoal.id]);
+});
+
+test("summarizeGoal aggregates task progress and linked journal study time", () => {
+  const state = seedState();
+  const [firstGoal, secondGoal] = state.goals;
+  const withJournal = applyAction(state, {
+    type: "entry.create",
+    title: "Next.js Routing",
+    content: "ฝึก App Router",
+    minutes: 45,
+    date: "2026-10-06",
+    goalId: firstGoal.id,
+  }, "c0000000-0000-4000-8000-000000000002", "2026-10-06T09:00:00.000Z");
+  const withUnlinked = applyAction(withJournal, {
+    type: "entry.create",
+    title: "General Notes",
+    content: "บันทึกทั่วไป",
+    minutes: 60,
+    date: "2026-10-06",
+    goalId: null,
+  }, "c0000000-0000-4000-8000-000000000003", "2026-10-06T10:00:00.000Z");
+
+  assert.deepEqual(summarizeGoal(firstGoal.id, withUnlinked.tasks, withUnlinked.entries), {
+    totalTasks: 3,
+    completedTasks: 1,
+    progressPercent: 33,
+    entryCount: 2,
+    totalMinutes: 75,
+  });
+  assert.deepEqual(summarizeGoal(secondGoal.id, withUnlinked.tasks, withUnlinked.entries), {
+    totalTasks: 1,
+    completedTasks: 0,
+    progressPercent: 0,
+    entryCount: 0,
+    totalMinutes: 0,
+  });
+  assert.deepEqual(summarizeGoal(firstGoal.id, [], []), {
+    totalTasks: 0,
+    completedTasks: 0,
+    progressPercent: 0,
+    entryCount: 0,
+    totalMinutes: 0,
+  });
 });

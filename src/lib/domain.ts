@@ -6,6 +6,7 @@ export type Goal = { id: string; title: string; category: string; createdAt: str
 export type Task = { id: string; title: string; status: Status; goalId: string; createdAt: string };
 export type Entry = { id: string; title: string; content: string; minutes: number; date: string; goalId: string | null; createdAt: string };
 export type QuestState = { goals: Goal[]; tasks: Task[]; entries: Entry[] };
+export type GoalSummary = { totalTasks: number; completedTasks: number; progressPercent: number; entryCount: number; totalMinutes: number };
 const title = (max: number) => z.string().trim().min(1, "กรุณากรอกข้อความ").max(max, `ไม่เกิน ${max} ตัวอักษร`);
 // PostgreSQL UUIDs are case-insensitive; use the same identity in demo snapshots.
 const id = z.uuid().toLowerCase();
@@ -55,6 +56,21 @@ function includesQuery(query: string, parts: Array<string | undefined>): boolean
   const search = query.trim().toLocaleLowerCase();
   if (!search) return true;
   return parts.some(part => part?.toLocaleLowerCase().includes(search));
+}
+export function filterGoals(goals: Goal[], query = "", category = ""): Goal[] {
+  return goals.filter(goal => (!category || goal.category === category) && includesQuery(query, [goal.title, goal.category]));
+}
+export function summarizeGoal(goalId: string, tasks: Task[], entries: Entry[]): GoalSummary {
+  const goalTasks = tasks.filter(task => task.goalId === goalId);
+  const completedTasks = goalTasks.filter(task => task.status === "done").length;
+  const goalEntries = entries.filter(entry => entry.goalId === goalId);
+  return {
+    totalTasks: goalTasks.length,
+    completedTasks,
+    progressPercent: goalTasks.length ? Math.round((completedTasks / goalTasks.length) * 100) : 0,
+    entryCount: goalEntries.length,
+    totalMinutes: goalEntries.reduce((total, entry) => total + entry.minutes, 0),
+  };
 }
 export function filterTasks(tasks: Task[], goals: Goal[], query = "", goalId = ""): Task[] {
   const goalTitles = new Map(goals.map(goal => [goal.id, goal.title]));
