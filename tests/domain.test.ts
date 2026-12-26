@@ -284,3 +284,53 @@ test("summarizeGoal aggregates task progress and linked journal study time", () 
     totalMinutes: 0,
   });
 });
+
+test("task.create and task.update support optional initial and updated statuses", () => {
+  const state = seedState();
+  const [firstGoal, secondGoal] = state.goals;
+
+  const createdDefault = applyAction(
+    state,
+    { type: "task.create", title: "งานเริ่มต้น", goalId: firstGoal.id },
+    "b0000000-0000-4000-8000-000000000010",
+    "2026-12-26T12:00:00.000Z",
+  );
+  assert.equal(createdDefault.tasks[0].status, "todo");
+
+  const createdDoing = applyAction(
+    createdDefault,
+    { type: "task.create", title: "งานกำลังทำ", goalId: secondGoal.id.toUpperCase(), status: "doing" },
+    "b0000000-0000-4000-8000-000000000011",
+    "2026-12-26T12:01:00.000Z",
+  );
+  assert.equal(createdDoing.tasks[0].status, "doing");
+  assert.equal(createdDoing.tasks[0].goalId, secondGoal.id);
+
+  const updatedKeepStatus = applyAction(createdDoing, {
+    type: "task.update",
+    id: createdDoing.tasks[0].id.toUpperCase(),
+    title: "งานกำลังทำ (แก้ชื่อ)",
+    goalId: secondGoal.id,
+  });
+  assert.equal(updatedKeepStatus.tasks[0].status, "doing");
+  assert.equal(updatedKeepStatus.tasks[0].title, "งานกำลังทำ (แก้ชื่อ)");
+
+  const updatedWithStatus = applyAction(updatedKeepStatus, {
+    type: "task.update",
+    id: createdDoing.tasks[0].id,
+    title: "งานที่เสร็จแล้ว",
+    goalId: firstGoal.id,
+    status: "done",
+  });
+  assert.equal(updatedWithStatus.tasks[0].status, "done");
+  assert.equal(updatedWithStatus.tasks[0].goalId, firstGoal.id);
+
+  assert.equal(
+    actionSchema.safeParse({ type: "task.create", title: "Invalid", goalId: firstGoal.id, status: "archived" }).success,
+    false,
+  );
+  assert.equal(
+    actionSchema.safeParse({ type: "task.update", id: createdDoing.tasks[0].id, title: "Invalid", goalId: firstGoal.id, status: "archived" }).success,
+    false,
+  );
+});

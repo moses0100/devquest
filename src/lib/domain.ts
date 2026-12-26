@@ -38,8 +38,8 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("goal.create"), ...goalFields }),
   z.object({ type: z.literal("goal.update"), id, ...goalFields }),
   z.object({ type: z.literal("goal.delete"), id }),
-  z.object({ type: z.literal("task.create"), ...taskFields }),
-  z.object({ type: z.literal("task.update"), id, ...taskFields }),
+  z.object({ type: z.literal("task.create"), ...taskFields, status: z.enum(statuses).optional() }),
+  z.object({ type: z.literal("task.update"), id, ...taskFields, status: z.enum(statuses).optional() }),
   z.object({ type: z.literal("task.status"), id, status: z.enum(statuses) }),
   z.object({ type: z.literal("task.delete"), id }),
   z.object({ type: z.literal("entry.create"), ...entryFields }),
@@ -106,8 +106,8 @@ export function applyAction(state: QuestState, raw: Action, newId = crypto.rando
     case "goal.create": return { ...state, goals: [{ id: newId, title: action.title, category: action.category, createdAt: now }, ...state.goals] };
     case "goal.update": return { ...state, goals: state.goals.map(g => g.id === action.id ? { ...g, title: action.title, category: action.category } : g) };
     case "goal.delete": return { goals: state.goals.filter(g => g.id !== action.id), tasks: state.tasks.filter(t => t.goalId !== action.id), entries: state.entries.map(e => e.goalId === action.id ? { ...e, goalId: null } : e) };
-    case "task.create": return { ...state, tasks: [{ id: newId, title: action.title, status: "todo", goalId: action.goalId, createdAt: now }, ...state.tasks] };
-    case "task.update": return { ...state, tasks: state.tasks.map(t => t.id === action.id ? { ...t, title: action.title, goalId: action.goalId } : t) };
+    case "task.create": return { ...state, tasks: [{ id: newId, title: action.title, status: action.status ?? "todo", goalId: action.goalId, createdAt: now }, ...state.tasks] };
+    case "task.update": return { ...state, tasks: state.tasks.map(t => t.id === action.id ? { ...t, title: action.title, goalId: action.goalId, status: action.status ?? t.status } : t) };
     case "task.status": return { ...state, tasks: state.tasks.map(t => t.id === action.id ? { ...t, status: action.status } : t) };
     case "task.delete": return { ...state, tasks: state.tasks.filter(t => t.id !== action.id) };
     case "entry.create": return { ...state, entries: [{ id: newId, title: action.title, content: action.content, minutes: action.minutes, date: action.date, goalId: action.goalId, createdAt: now }, ...state.entries] };

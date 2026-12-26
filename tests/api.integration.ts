@@ -38,10 +38,14 @@ async function main() {
     const updatedGoalTitle = `${title} (edited)`;
     await send({ type: "goal.update", id: goalId.toUpperCase(), title: updatedGoalTitle, category: "Fullstack" });
     assert.equal((await read()).goals.find(g => g.id === goalId)?.category, "Fullstack");
-    await send({ type: "task.create", title, goalId });
+    await send({ type: "task.create", title, goalId, status: "doing" });
     const taskId = (await read()).tasks.find(t => t.goalId === goalId)!.id;
+    assert.equal((await read()).tasks.find(t => t.id === taskId)?.status, "doing");
     await send({ type: "task.update", id: taskId.toUpperCase(), title: `${title} task`, goalId: goalId.toUpperCase() });
     assert.equal((await read()).tasks.find(t => t.id === taskId)?.title, `${title} task`);
+    assert.equal((await read()).tasks.find(t => t.id === taskId)?.status, "doing");
+    await send({ type: "task.update", id: taskId, title: `${title} task`, goalId, status: "done" });
+    assert.equal((await read()).tasks.find(t => t.id === taskId)?.status, "done");
     await send({ type: "task.status", id: taskId.toUpperCase(), status: "doing" });
     assert.equal((await read()).tasks.find(t => t.id === taskId)?.status, "doing");
     await send({ type: "task.status", id: taskId, status: "done" });

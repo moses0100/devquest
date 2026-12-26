@@ -51,8 +51,8 @@ export async function POST(request: NextRequest) {
       case "goal.create": await db.goal.create({ data: { title: action.title, category: action.category } }); break;
       case "goal.update": await db.goal.update({ where: { id: action.id }, data: { title: action.title, category: action.category } }); break;
       case "goal.delete": await db.goal.delete({ where: { id: action.id } }); break;
-      case "task.create": await db.task.create({ data: { title: action.title, goalId: action.goalId } }); break;
-      case "task.update": await db.task.update({ where: { id: action.id }, data: { title: action.title, goalId: action.goalId } }); break;
+      case "task.create": await db.task.create({ data: { title: action.title, goalId: action.goalId, status: action.status ?? "todo" } }); break;
+      case "task.update": await db.task.update({ where: { id: action.id }, data: { title: action.title, goalId: action.goalId, ...(action.status ? { status: action.status } : {}) } }); break;
       case "task.status": await db.task.update({ where: { id: action.id }, data: { status: action.status } }); break;
       case "task.delete": await db.task.delete({ where: { id: action.id } }); break;
       case "entry.create": await db.entry.create({ data: { title: action.title, content: action.content, minutes: action.minutes, date: action.date, goalId: action.goalId } }); break;
